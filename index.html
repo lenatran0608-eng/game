@@ -1,0 +1,825 @@
+<title>Tối nay ăn gì</title>
+<meta name="claude:search" content="Ứng dụng chọn quán ăn và đặt món: bản đồ phố 板橋區 nhìn từ trên với 24 quán hai bên đường, nhân vật đi bộ tới quán, xem thực đơn, thêm món vào giỏ từ nhiều quán, chọn tự lấy hoặc 外送 (Uber Eats, foodpanda), chọn cách thanh toán và đặt hàng (bản demo). Giao diện tiếng Trung, có chế độ ngày và đêm.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Be+Vietnam+Pro:wght@400;500&display=swap">
+<style>
+/* Layout: một con phố mô hình góc nghiêng cuộn ngang, nhân vật đi dọc phố; thực đơn trượt lên từ dưới. */
+:root{
+  --bg:#f3f6f3; --surface:#ffffff; --surface2:#e9eeea; --fg:#16201d; --muted:#5a6a65; --line:#d9e1dc;
+  --accent:#d42f23; --accent-fg:#ffffff; --ok:#0b7a5c; --ok-bg:#d8f1e8; --closed:#76686a; --closed-bg:#eee7e6;
+  --scrim:rgba(10,16,14,.5);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1514; --surface:#172120; --surface2:#202c2a; --fg:#eef4f1; --muted:#9db0aa; --line:#2b3835;
+    --accent:#ff6657; --accent-fg:#1c0b08; --ok:#62d6b0; --ok-bg:#11342a; --closed:#bcabad; --closed-bg:#2b2325;
+    --scrim:rgba(0,0,0,.62); color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1514; --surface:#172120; --surface2:#202c2a; --fg:#eef4f1; --muted:#9db0aa; --line:#2b3835;
+  --accent:#ff6657; --accent-fg:#1c0b08; --ok:#62d6b0; --ok-bg:#11342a; --closed:#bcabad; --closed-bg:#2b2325;
+  --scrim:rgba(0,0,0,.62); color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--fg);
+  font:15px/1.55 "Noto Sans TC","Be Vietnam Pro",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:22px 48px;
+}
+body.lock{overflow:hidden}
+.wrap{max-width:560px;margin:0 auto;min-width:0}
+h1{font-size:clamp(32px,9.5vw,42px);line-height:1.1;font-weight:900;margin:0 0 6px;text-wrap:balance}
+h1 span{color:var(--accent)}
+.lead{margin:0 0 18px;color:var(--muted)}
+.field{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:0 14px;margin-bottom:12px}
+.field svg{flex:none;color:var(--accent)}
+.field input{flex:1;min-width:0;border:0;background:transparent;color:var(--fg);font:inherit;padding:13px 0;outline:none}
+.field:focus-within{border-color:var(--accent)}
+.pick{width:100%;border:0;border-radius:14px;background:var(--accent);color:var(--accent-fg);font:inherit;font-weight:700;font-size:17px;padding:14px 18px;cursor:pointer}
+.pick:active{transform:translateY(1px)}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px}
+.seg{display:inline-flex;background:var(--surface2);border-radius:12px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;font:inherit;font-weight:500;padding:6px 18px;border-radius:9px;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.mode{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--fg);display:grid;place-items:center;cursor:pointer}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 6px;margin:0;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;font-size:14px;font-weight:500;padding:7px 14px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.chip[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.chip .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.count{margin:10px 0 10px;font-size:13px;color:var(--muted)}
+.hint{margin:10px 2px 0;font-size:13px;color:var(--muted)}
+
+/* Mô hình thu nhỏ */
+.scene{border-radius:20px;overflow:hidden;margin-top:10px;background:linear-gradient(#8fd0f0,#dff3fb)}
+.scene.night{background:linear-gradient(#0a1024,#241f48 70%,#3a2c52)}
+.scroller{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.scroller svg{display:block;width:1818px;max-width:none;height:auto}
+#rider{animation:ride 30s linear infinite}#car{animation:rideW 40s linear infinite;animation-delay:-9s}
+@keyframes ride{from{transform:translateX(-70px)}to{transform:translateX(1900px)}}
+@keyframes rideW{from{transform:translateX(1900px)}to{transform:translateX(-70px)}}
+@media (prefers-reduced-motion:reduce){#rider,#car{animation:none}}
+.scroller svg text{font-family:inherit}
+.shop{cursor:pointer;outline:none}
+.shop:hover{filter:brightness(1.1)}
+.shop:focus-visible{filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 3px var(--accent))}
+.shop.dim{opacity:.28}
+.legL,.legR{transform-box:fill-box;transform-origin:50% 0}
+#hero-bob.walk{animation:bob .26s ease-in-out infinite alternate}
+#hero-bob.walk .legL{animation:swing .26s ease-in-out infinite alternate}
+#hero-bob.walk .legR{animation:swing .26s ease-in-out infinite alternate-reverse}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-2px)}}
+@keyframes swing{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
+@media (prefers-reduced-motion:reduce){#hero-bob.walk,#hero-bob.walk .legL,#hero-bob.walk .legR{animation:none}}
+
+.list{display:grid;gap:10px}
+.card{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;width:100%;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px;cursor:pointer}
+.card:hover{border-color:var(--accent)}
+.thumb{width:96px;height:80px;border-radius:10px;overflow:hidden;background:var(--surface2)}
+.thumb svg,.hero svg,.dthumb svg{display:block;width:100%;height:100%}
+.card h3{margin:0;font-size:17px;font-weight:700;line-height:1.3}
+.card .tag{margin:1px 0 6px;font-size:13px;color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.row b{color:var(--fg);font-weight:700}
+.pill{display:inline-block;font-size:12px;font-weight:500;padding:2px 9px;border-radius:999px}
+.pill.on{background:var(--ok-bg);color:var(--ok)}
+.pill.off{background:var(--closed-bg);color:var(--closed)}
+.empty{padding:28px 12px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:16px}
+.note{font-size:12.5px;color:var(--muted);margin:22px 0 0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.scrim{position:fixed;inset:0;background:var(--scrim);z-index:20;opacity:0;transition:opacity .2s}
+.scrim.in{opacity:1}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;margin:0 auto;max-width:560px;max-height:92%;overflow-y:auto;background:var(--surface);border-radius:22px 22px 0 0;transform:translateY(100%);transition:transform .25s ease;padding-bottom:env(safe-area-inset-bottom,0px)}
+.sheet.in{transform:none}
+@media (prefers-reduced-motion:reduce){.sheet,.scrim{transition:none}}
+.hero{position:relative;height:190px;border-radius:22px 22px 0 0;overflow:hidden}
+.x{position:absolute;top:12px;right:12px;width:38px;height:38px;border-radius:50%;border:0;background:var(--surface);color:var(--fg);display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.sbody{padding:16px 18px 24px}
+.ribbon{display:inline-block;margin:0 0 8px;background:var(--accent);color:var(--accent-fg);font-weight:700;font-size:13px;padding:3px 10px;border-radius:8px}
+.sbody h2{margin:0;font-size:26px;line-height:1.25;font-weight:900}
+.sbody .sub{margin:2px 0 10px;color:var(--muted);font-size:14px}
+.meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-bottom:10px;font-variant-numeric:tabular-nums}
+.meta b{font-weight:700}
+.hours{font-size:13.5px;color:var(--muted);margin:8px 0 16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 18px;border-radius:14px;background:var(--accent);color:var(--accent-fg);font-weight:700;font-size:17px;text-decoration:none}
+.sbody h3{margin:26px 0 4px;font-size:15px;color:var(--muted);font-weight:700}
+.dish{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.dish:first-of-type{border-top:0}
+.dthumb{width:68px;height:54px;border-radius:9px;overflow:hidden}
+.dish .n{font-weight:700;line-height:1.35}
+.dish .z{display:block;font-family:"Be Vietnam Pro","Noto Sans TC",sans-serif;font-weight:400;color:var(--muted);font-size:12.5px;line-height:1.3}
+.dish .d{font-size:13px;color:var(--muted);line-height:1.35;margin-top:2px}
+.dish .p{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.ctl .add{border:1.5px solid var(--accent);color:var(--accent);background:transparent;font:inherit;font-weight:700;font-size:13px;border-radius:999px;padding:3px 14px;cursor:pointer}
+.ctl .add:disabled{border-color:var(--line);color:var(--muted);cursor:not-allowed}
+.step{display:inline-flex;align-items:center;background:var(--surface2);border-radius:999px}
+.step button{width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:var(--fg);font:inherit;font-size:19px;font-weight:700;cursor:pointer}
+.step b{min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
+.cartbar{position:fixed;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom,0px));margin:0 auto;width:min(560px,calc(100% - 32px));z-index:19;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 18px;border:0;border-radius:16px;background:var(--fg);color:var(--bg);font:inherit;font-weight:700;font-size:16px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.28)}
+.cartbar[hidden]{display:none}
+.cartbar span{display:inline-flex;align-items:center;gap:8px}
+body.hascart .note{margin-bottom:84px}
+.cartbody{padding-top:22px}
+.cg{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:14px 0}
+.cg h4{margin:0 0 4px;font-size:17px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.crow .n{font-weight:700;line-height:1.35}
+.crow .z{display:block;font-family:"Be Vietnam Pro","Noto Sans TC",sans-serif;font-weight:400;color:var(--muted);font-size:12.5px}
+.crow .p{font-weight:700;font-variant-numeric:tabular-nums}
+.lbl{font-size:13px;color:var(--muted);font-weight:700;margin:12px 0 6px}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.op{border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;font-size:13.5px;padding:6px 12px;border-radius:999px;cursor:pointer}
+.op[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.sumrow{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;padding:3px 0}
+.sumrow.big{font-size:18px;font-weight:900;border-top:1px solid var(--line);margin-top:6px;padding-top:10px}
+.cin{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--fg)}
+.warn{background:var(--closed-bg);color:var(--closed);border-radius:12px;padding:9px 12px;font-size:13.5px;margin:10px 0}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+button.btn{border:0;font-family:inherit;cursor:pointer;margin-top:14px}
+.ok{width:56px;height:56px;border-radius:50%;background:var(--ok-bg);color:var(--ok);display:grid;place-items:center;margin:4px 0 10px}
+.ord{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:12px 0}
+.ord .no{font-weight:900;font-size:20px;font-variant-numeric:tabular-nums}
+.ghost{background:transparent;color:var(--muted);border:0;font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer;padding:8px 0}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tg{font-size:12.5px;padding:3px 10px;border-radius:999px;background:var(--surface2);color:var(--fg)}
+.tg.dl{color:#fff;font-weight:700}
+.fee{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+.pill.dlv{background:var(--surface2);color:var(--fg)}
+</style>
+
+<div class="wrap" lang="zh-Hant">
+  <h1>今晚<span>吃什麼?</span></h1>
+  <p class="lead" id="lead"></p>
+
+  <label class="field" for="area">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+    <input id="area" type="text" placeholder="你的所在區域,例如:板橋區" autocomplete="off">
+  </label>
+  <button class="pick" id="pick" type="button">幫我抽一家</button>
+
+  <div class="toolbar">
+    <div class="seg" role="group" aria-label="檢視方式">
+      <button type="button" data-view="town" aria-pressed="true">模型街</button>
+      <button type="button" data-view="list" aria-pressed="false">列表</button>
+    </div>
+    <button class="mode" id="mode" type="button" aria-label="切換白天與夜晚">
+      <svg id="mode-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+    </button>
+  </div>
+
+  <div class="chips" id="chips" role="group" aria-label="篩選店家"></div>
+
+  <div id="townview">
+    <div class="scene" id="scene"><div class="scroller" id="scroller"></div></div>
+    <p class="hint">點一下店家,小人會走過去,可以看菜單並點餐。用手指左右拖曳,街上有 24 家店。門口停著外送機車的店可以叫外送。</p>
+  </div>
+  <div id="listview" hidden>
+    <p class="count" id="count"></p>
+    <div class="list" id="list"></div>
+  </div>
+  <p class="note">店家、價格與圖片皆為範例資料,圖片僅供示意。</p>
+</div>
+
+<button class="cartbar" id="cartbar" type="button" hidden></button>
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" lang="zh-Hant" hidden></div>
+
+<script>
+/* ---------- Ảnh minh họa món ăn (SVG) ---------- */
+function artInner(kind,h){
+  var bg='hsl('+h+' 65% 90%)', c1='hsl('+h+' 55% 48%)', c2='hsl('+h+' 45% 34%)', tint='hsl('+h+' 60% 72%)';
+  var bowl=function(f){return '<path d="M16 46H104A44 38 0 0 1 16 46Z" fill="'+f+'"/><rect x="42" y="82" width="36" height="5" rx="2.5" fill="'+f+'"/>';};
+  var steam='<path d="M48 30q-6-7 0-13M62 32q-6-7 0-14M76 30q-6-7 0-13" stroke="rgba(0,0,0,.2)" stroke-width="3" fill="none" stroke-linecap="round"/>';
+  var s='';
+  if(kind==='noodle'){
+    s=steam+bowl(c1)+'<ellipse cx="60" cy="46" rx="44" ry="7" fill="'+tint+'"/>'+
+      '<path d="M26 46q8-9 16 0t16 0t16 0t16 0" stroke="#f6e3ac" stroke-width="3.2" fill="none" stroke-linecap="round"/>'+
+      '<circle cx="82" cy="43" r="7" fill="#fff"/><circle cx="82" cy="43" r="3.2" fill="#f2b632"/>'+
+      '<circle cx="42" cy="44" r="2.5" fill="#5fae4b"/><circle cx="50" cy="48" r="2.2" fill="#5fae4b"/><circle cx="70" cy="41" r="2.3" fill="#5fae4b"/>';
+  }else if(kind==='rice'){
+    s=steam+bowl(c1)+'<path d="M26 46Q60 4 94 46Z" fill="#fffdf6"/>'+
+      '<rect x="50" y="26" width="24" height="10" rx="5" fill="'+c2+'" transform="rotate(-10 62 31)"/>'+
+      '<circle cx="45" cy="38" r="4.5" fill="#6fb25a"/><circle cx="79" cy="36" r="3.8" fill="#eab949"/>';
+  }else if(kind==='skewer'){
+    var cols=[c1,c2,'#e8b84a'];
+    s='<g stroke-linecap="round"><line x1="12" y1="80" x2="108" y2="30" stroke="#c49a62" stroke-width="3"/><line x1="12" y1="62" x2="108" y2="12" stroke="#c49a62" stroke-width="3"/></g>';
+    [0.3,0.5,0.7].forEach(function(t,i){
+      s+='<circle cx="'+(12+96*t)+'" cy="'+(80-50*t)+'" r="7.5" fill="'+cols[i%3]+'"/>';
+      s+='<circle cx="'+(12+96*t)+'" cy="'+(62-50*t)+'" r="7.5" fill="'+cols[(i+1)%3]+'"/>';
+    });
+  }else if(kind==='dumpling'){
+    s='<ellipse cx="60" cy="60" rx="50" ry="22" fill="hsl('+h+' 40% 80%)"/>';
+    [0,22,44].forEach(function(dx,i){
+      s+='<g transform="translate('+(dx-6)+','+(i===1?-8:0)+')"><path d="M24 58Q40 28 56 58Q40 66 24 58Z" fill="#fff6e0" stroke="#dcc08a" stroke-width="1.5"/><path d="M32 47l2 7M39 44l1 8M46 47l-1 7" stroke="#dcc08a" stroke-width="1.3" fill="none" stroke-linecap="round"/></g>';
+    });
+  }else if(kind==='cup'){
+    s='<path d="M63 26L72 6" stroke="'+c1+'" stroke-width="4" stroke-linecap="round"/><rect x="38" y="22" width="44" height="7" rx="3.5" fill="'+c2+'"/>'+
+      '<path d="M41 29H79L74 80H46Z" fill="'+tint+'"/><path d="M45 64H75L74 80H46Z" fill="hsl('+h+' 50% 62%)"/>'+
+      '<g fill="#34241f"><circle cx="52" cy="74" r="4"/><circle cx="61" cy="76" r="4"/><circle cx="69" cy="74" r="4"/><circle cx="56" cy="68" r="4"/><circle cx="65" cy="68" r="4"/></g>';
+  }else if(kind==='roll'){
+    s='<g transform="rotate(-14 60 50)"><rect x="14" y="38" width="92" height="28" rx="14" fill="#e2b571"/>'+
+      '<path d="M26 52H94" stroke="#5fae4b" stroke-width="6" stroke-linecap="round"/><path d="M32 46H88" stroke="'+c1+'" stroke-width="4" stroke-linecap="round"/>'+
+      '<path d="M30 40l6 4M48 39l6 4M66 39l6 4M84 40l6 4" stroke="#c9945a" stroke-width="2" stroke-linecap="round"/></g>';
+  }else{ /* salad */
+    s='<ellipse cx="60" cy="58" rx="48" ry="21" fill="#fff"/><g fill="#6fb25a"><circle cx="42" cy="54" r="8"/><circle cx="58" cy="50" r="8"/><circle cx="74" cy="55" r="8"/><circle cx="52" cy="62" r="7"/><circle cx="68" cy="63" r="7"/></g><g fill="'+c1+'"><circle cx="48" cy="52" r="3"/><circle cx="66" cy="57" r="3"/></g>';
+  }
+  return '<rect width="120" height="90" fill="'+bg+'"/>'+s;
+}
+function art(kind,h){return '<svg viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'+artInner(kind,h)+'</svg>';}
+
+/* ---------- Dữ liệu mẫu (khu vực 板橋區) ---------- */
+/* open: [phút mở, phút đóng]; đóng quá 1440 nghĩa là qua nửa đêm. n = tên món tiếng Trung, z = nghĩa tiếng Việt */
+var PLACES=[
+ {id:1,name:'老李牛肉麵',tag:'台式牛肉麵',cat:'noodle',km:0.3,rate:4.6,open:[660,1560],price:[50,220],addr:'板橋區文化路一段 12 號',h:18,k:'noodle',menu:[
+  {n:'紅燒牛肉麵',z:'Mì bò hầm',d:'牛腱肉燉煮六小時,湯頭濃郁',p:180,k:'noodle'},
+  {n:'牛筋麵',z:'Mì gân bò',d:'牛筋Q彈有嚼勁',p:220,k:'noodle'},
+  {n:'清燉牛肉麵',z:'Mì bò nước trong',d:'湯頭清爽不辣',p:190,k:'noodle'},
+  {n:'涼拌小黃瓜',z:'Dưa leo trộn tỏi',d:'解膩小菜',p:50,k:'salad'}]},
+ {id:2,name:'西貢河粉',tag:'越南河粉、法國麵包',cat:'noodle',km:0.5,rate:4.4,open:[600,1320],price:[65,150],addr:'板橋區中山路一段 38 號',h:140,k:'noodle',menu:[
+  {n:'牛肉河粉',z:'Phở bò tái',d:'生牛肉片、洋蔥、香草',p:150,k:'noodle'},
+  {n:'雞肉河粉',z:'Phở gà',d:'手撕雞肉、清湯',p:140,k:'noodle'},
+  {n:'越式法國麵包',z:'Bánh mì',d:'豬肉冷肉、酸菜',p:75,k:'roll'},
+  {n:'越式鮮蝦春捲',z:'Gỏi cuốn',d:'兩捲,附沾醬',p:90,k:'salad'},
+  {n:'越式煉乳冰咖啡',z:'Cà phê sữa đá',d:'滴漏咖啡,香濃',p:65,k:'cup'}]},
+ {id:3,name:'海南雞飯',tag:'雞肉飯、排骨飯',cat:'rice',km:0.6,rate:4.3,open:[660,1290],price:[35,160],addr:'板橋區民生路三段 88 號',h:45,k:'rice',menu:[
+  {n:'雞肉飯',z:'Cơm gà luộc',d:'水煮雞絲,雞汁拌飯',p:110,k:'rice'},
+  {n:'炸雞腿飯',z:'Cơm gà chiên giòn',d:'酥炸雞腿,附青菜',p:150,k:'rice'},
+  {n:'排骨飯',z:'Cơm sườn',d:'炸排骨加荷包蛋',p:160,k:'rice'},
+  {n:'海帶湯',z:'Canh rong biển',d:'熱湯',p:35,k:'noodle'},
+  {n:'炒青菜',z:'Rau xào tỏi',d:'當季蔬菜',p:60,k:'salad'}]},
+ {id:4,name:'深夜串燒',tag:'串燒、宵夜',cat:'grill',km:0.9,rate:4.5,open:[1020,1620],price:[30,65],addr:'板橋區南雅南路二段 21 號',h:8,k:'skewer',menu:[
+  {n:'豬肉串',z:'Xiên thịt heo',d:'蒜香炭烤',p:35,k:'skewer'},
+  {n:'金針菇肉捲',z:'Nấm kim châm cuộn thịt',d:'五花肉捲',p:40,k:'skewer'},
+  {n:'蜜汁雞翅',z:'Cánh gà mật ong',d:'外酥內嫩',p:55,k:'skewer'},
+  {n:'烤章魚',z:'Bạch tuộc nướng',d:'微辣醬',p:65,k:'skewer'},
+  {n:'檸檬冰茶',z:'Trà chanh đá',d:'解渴消暑',p:30,k:'cup'}]},
+ {id:5,name:'小王水餃',tag:'水餃、鍋貼、包子',cat:'snack',km:0.4,rate:4.7,open:[360,840],price:[25,100],addr:'板橋區縣民大道二段 5 號',h:40,k:'dumpling',menu:[
+  {n:'蒸餃(8 顆)',z:'Há cảo hấp',d:'豬肉韭菜餡',p:90,k:'dumpling'},
+  {n:'鍋貼',z:'Sủi cảo chiên',d:'底部酥脆',p:100,k:'dumpling'},
+  {n:'肉包',z:'Bánh bao thịt',d:'熱騰騰,大顆',p:35,k:'dumpling'},
+  {n:'豆漿',z:'Sữa đậu nành',d:'可選熱或冰',p:25,k:'cup'}]},
+ {id:6,name:'木耳茶飲',tag:'手搖飲、水果茶',cat:'drink',km:0.2,rate:4.2,open:[600,1380],price:[45,85],addr:'板橋區文化路二段 2 號',h:300,k:'cup',menu:[
+  {n:'珍珠奶茶',z:'Trà sữa trân châu',d:'可選甜度與冰塊',p:55,k:'cup'},
+  {n:'紅茶拿鐵',z:'Hồng trà latte',d:'冷泡紅茶加鮮奶',p:60,k:'cup'},
+  {n:'蜜桃柳橙茶',z:'Trà đào cam',d:'清爽果香',p:75,k:'cup'},
+  {n:'抹茶拿鐵',z:'Matcha sữa',d:'日本抹茶,少糖',p:70,k:'cup'},
+  {n:'檸檬紅茶',z:'Trà chanh',d:'現榨檸檬',p:45,k:'cup'}]},
+ {id:7,name:'阿嬤宵夜粥',tag:'粥品、宵夜',cat:'rice',km:1.1,rate:4.4,open:[1080,1740],price:[25,120],addr:'板橋區四川路一段 40 號',h:55,k:'rice',menu:[
+  {n:'排骨粥',z:'Cháo sườn',d:'嫩排骨加薑絲',p:80,k:'rice'},
+  {n:'皮蛋瘦肉粥',z:'Cháo thịt bằm trứng bắc thảo',d:'溫潤順口',p:90,k:'rice'},
+  {n:'海鮮粥',z:'Cháo hải sản',d:'鮮蝦、花枝、蛤蜊',p:120,k:'rice'},
+  {n:'油條',z:'Quẩy chiên',d:'配粥最對味',p:30,k:'roll'},
+  {n:'鹹蛋',z:'Trứng muối',d:'配粥小菜',p:25,k:'salad'}]},
+ {id:8,name:'湳雅夜市小吃',tag:'夜市小吃',cat:'snack',km:1.4,rate:4.1,open:[1020,1500],price:[40,120],addr:'板橋區南雅夜市入口',h:330,k:'skewer',menu:[
+  {n:'鹹酥雞',z:'Gà chiên giòn',d:'撒胡椒鹽與九層塔',p:90,k:'skewer'},
+  {n:'蔥油餅',z:'Bánh hành',d:'酥脆,可加蛋',p:50,k:'roll'},
+  {n:'臭豆腐',z:'Đậu hũ thối',d:'油炸,附泡菜',p:70,k:'salad'},
+  {n:'烤魷魚',z:'Mực nướng',d:'刷甜辣醬',p:110,k:'skewer'},
+  {n:'紅豆湯',z:'Chè đậu đỏ',d:'可熱可冰',p:55,k:'cup'}]}
+];
+var CATS=[['all','全部'],['noodle','麵類'],['rice','飯類'],['grill','燒烤'],['snack','小吃'],['drink','飲料']];
+PLACES.push(
+ {id:9,name:'阿財滷肉飯',tag:'滷肉飯、便當',cat:'rice',km:0.7,rate:4.5,open:[630,1260],price:[15,130],addr:'板橋區府中路 66 號',h:25,k:'rice',menu:[
+  {n:'滷肉飯',z:'Cơm thịt kho',d:'肥瘦相間,滷汁香濃',p:45,k:'rice'},
+  {n:'控肉飯',z:'Cơm thịt ba chỉ om',d:'整塊五花肉,入口即化',p:80,k:'rice'},
+  {n:'滷蛋',z:'Trứng kho',d:'浸滷汁一整天',p:15,k:'salad'},
+  {n:'貢丸湯',z:'Canh viên thịt',d:'手打豬肉丸',p:40,k:'noodle'}]},
+ {id:10,name:'一心拉麵',tag:'日式拉麵',cat:'noodle',km:0.8,rate:4.6,open:[690,1350],price:[30,260],addr:'板橋區新埔路 9 號',h:350,k:'noodle',menu:[
+  {n:'豚骨拉麵',z:'Ramen xương heo',d:'白濁湯頭,叉燒兩片',p:240,k:'noodle'},
+  {n:'醬油拉麵',z:'Ramen xì dầu',d:'清爽湯頭,筍乾',p:210,k:'noodle'},
+  {n:'溏心蛋',z:'Trứng lòng đào',d:'加點配料',p:30,k:'salad'},
+  {n:'煎餃(5 顆)',z:'Há cảo chiên',d:'拉麵店必點',p:80,k:'dumpling'}]},
+ {id:11,name:'老街豆花',tag:'豆花、甜品',cat:'snack',km:1.0,rate:4.4,open:[780,1380],price:[50,70],addr:'板橋區後站老街 3 號',h:95,k:'cup',menu:[
+  {n:'傳統豆花',z:'Đậu hũ nước đường',d:'滑嫩,糖水清甜',p:50,k:'cup'},
+  {n:'花生豆花',z:'Đậu hũ lạc',d:'軟爛花生',p:60,k:'cup'},
+  {n:'芋圓仙草',z:'Sương sáo viên khoai môn',d:'可選冰或熱',p:70,k:'cup'},
+  {n:'綠豆沙',z:'Chè đậu xanh xay',d:'消暑甜品',p:55,k:'cup'}]},
+ {id:12,name:'早安早餐店',tag:'蛋餅、鐵板麵',cat:'snack',km:0.3,rate:4.3,open:[300,840],price:[20,55],addr:'板橋區文化路一段 50 號',h:200,k:'roll',menu:[
+  {n:'蛋餅',z:'Bánh trứng cuộn',d:'現煎,可加起司',p:35,k:'roll'},
+  {n:'鐵板麵',z:'Mì xào bàn sắt',d:'黑胡椒醬',p:55,k:'noodle'},
+  {n:'厚片吐司',z:'Bánh mì dày nướng',d:'抹花生醬',p:40,k:'roll'},
+  {n:'古早味紅茶',z:'Hồng trà',d:'大杯',p:20,k:'cup'}]}
+);
+var PAYDEL={1:{pay:['cash','line','easy','card'],del:['ue','fp']},2:{pay:['cash','line','jk','tw'],del:['fp']},3:{pay:['cash','easy'],del:[]},4:{pay:['cash','line','jk'],del:['ue']},5:{pay:['cash'],del:[]},6:{pay:['cash','line','jk','easy','apple','card'],del:['ue','fp']},7:{pay:['cash'],del:['fp']},8:{pay:['cash','jk'],del:[]},9:{pay:['cash','line','tw'],del:['ue','fp']},10:{pay:['cash','card','apple','line','easy'],del:['ue','fp']},11:{pay:['cash','line','jk','tw'],del:['fp']},12:{pay:['cash','line','easy'],del:['ue']}};
+var PAYLBL={app:'App 內付款',cash:'現金',line:'LINE Pay',jk:'街口支付',easy:'悠遊卡',card:'信用卡',apple:'Apple Pay',tw:'台灣Pay'};
+var DELLBL={ue:'Uber Eats',fp:'foodpanda'};
+var DELCLR={ue:'#0a8f4e',fp:'#d70f64'};
+
+PLACES.push(
+ {id:13,name:'台南擔仔麵',tag:'擔仔麵、小吃',cat:'noodle',km:1.2,rate:4.4,open:[660,1290],price:[45,130],addr:'板橋區中正路 27 號',h:30,k:'noodle',menu:[
+  {n:'擔仔麵',z:'Mì Đan Tử Đài Nam',d:'肉燥與蝦頭高湯',p:60,k:'noodle'},
+  {n:'虱目魚粥',z:'Cháo cá sữa',d:'魚肚軟嫩',p:110,k:'rice'},
+  {n:'燙青菜',z:'Rau luộc',d:'淋肉燥',p:45,k:'salad'},
+  {n:'滷豆干',z:'Đậu hũ khô kho',d:'小菜',p:30,k:'salad'}]},
+ {id:14,name:'胖胖壽司',tag:'日式壽司、丼飯',cat:'rice',km:1.3,rate:4.5,open:[690,1350],price:[40,220],addr:'板橋區民權路 15 號',h:350,k:'rice',menu:[
+  {n:'鮭魚握壽司(2 貫)',z:'Sushi cá hồi',d:'肥美鮭魚',p:70,k:'rice'},
+  {n:'綜合生魚片丼',z:'Cơm cá sống tổng hợp',d:'五種當日鮮魚',p:220,k:'rice'},
+  {n:'玉子燒',z:'Trứng cuộn Nhật',d:'甜口',p:50,k:'roll'},
+  {n:'味噌湯',z:'Súp miso',d:'豆腐海帶芽',p:40,k:'noodle'}]},
+ {id:15,name:'港式燒臘',tag:'燒鴨、叉燒',cat:'rice',km:0.9,rate:4.3,open:[660,1260],price:[60,180],addr:'板橋區重慶路 52 號',h:15,k:'rice',menu:[
+  {n:'燒鴨飯',z:'Cơm vịt quay',d:'脆皮燒鴨',p:140,k:'rice'},
+  {n:'叉燒飯',z:'Cơm xá xíu',d:'蜜汁叉燒',p:130,k:'rice'},
+  {n:'雙拼飯',z:'Cơm hai món',d:'任選兩種燒臘',p:180,k:'rice'},
+  {n:'燙青菜',z:'Rau cải luộc',d:'蠔油',p:60,k:'salad'}]},
+ {id:16,name:'巷口鹹酥雞',tag:'鹹酥雞、炸物',cat:'snack',km:0.5,rate:4.2,open:[960,1560],price:[30,100],addr:'板橋區四維路 8 號',h:42,k:'skewer',menu:[
+  {n:'鹹酥雞',z:'Gà popcorn',d:'撒胡椒鹽',p:80,k:'skewer'},
+  {n:'甜不辣',z:'Tempura Đài Loan',d:'淋甜辣醬',p:50,k:'skewer'},
+  {n:'炸花椰菜',z:'Súp lơ chiên',d:'酥脆',p:50,k:'salad'},
+  {n:'百頁豆腐',z:'Đậu hũ chiên',d:'外酥內軟',p:40,k:'skewer'}]},
+ {id:17,name:'韓式烤肉',tag:'韓式燒烤',cat:'grill',km:1.5,rate:4.6,open:[1020,1560],price:[80,380],addr:'板橋區民生路一段 70 號',h:5,k:'skewer',menu:[
+  {n:'五花肉(200g)',z:'Thịt ba chỉ nướng',d:'附生菜與蒜片',p:280,k:'skewer'},
+  {n:'泡菜鍋',z:'Lẩu kim chi',d:'豬肉豆腐',p:220,k:'noodle'},
+  {n:'韓式拌飯',z:'Cơm trộn Hàn',d:'石鍋',p:180,k:'rice'},
+  {n:'韓式炸雞',z:'Gà rán Hàn Quốc',d:'甜辣醬',p:200,k:'skewer'}]},
+ {id:18,name:'清心果汁',tag:'果汁、冰沙',cat:'drink',km:0.6,rate:4.1,open:[600,1320],price:[50,90],addr:'板橋區文化路二段 80 號',h:120,k:'cup',menu:[
+  {n:'木瓜牛奶',z:'Sinh tố đu đủ sữa',d:'現打',p:65,k:'cup'},
+  {n:'芒果冰沙',z:'Sinh tố xoài đá bào',d:'愛文芒果',p:90,k:'cup'},
+  {n:'柳橙汁',z:'Nước cam',d:'鮮榨',p:70,k:'cup'},
+  {n:'百香綠茶',z:'Trà xanh chanh dây',d:'酸甜',p:50,k:'cup'}]},
+ {id:19,name:'咖啡豆子',tag:'咖啡、輕食',cat:'drink',km:1.1,rate:4.5,open:[480,1260],price:[60,150],addr:'板橋區府中路 33 號',h:28,k:'cup',menu:[
+  {n:'美式咖啡',z:'Cà phê Mỹ',d:'中烘焙',p:65,k:'cup'},
+  {n:'拿鐵',z:'Latte',d:'鮮奶',p:90,k:'cup'},
+  {n:'肉桂捲',z:'Bánh quế cuộn',d:'手作',p:80,k:'roll'},
+  {n:'起司蛋糕',z:'Bánh phô mai',d:'濃郁',p:100,k:'roll'}]},
+ {id:20,name:'蚵仔煎',tag:'夜市小吃',cat:'snack',km:1.6,rate:4.3,open:[1050,1530],price:[50,90],addr:'板橋區新埔夜市 12 號',h:48,k:'roll',menu:[
+  {n:'蚵仔煎',z:'Bánh hàu chiên',d:'鮮蚵與蛋',p:70,k:'roll'},
+  {n:'大腸包小腸',z:'Xúc xích cuốn xôi',d:'糯米腸加香腸',p:75,k:'skewer'},
+  {n:'四神湯',z:'Canh Tứ Thần',d:'養生',p:50,k:'noodle'},
+  {n:'冬瓜茶',z:'Trà bí đao',d:'冰涼',p:30,k:'cup'}]},
+ {id:21,name:'泰式打拋',tag:'泰式料理',cat:'rice',km:1.4,rate:4.4,open:[660,1290],price:[90,200],addr:'板橋區中山路二段 18 號',h:100,k:'rice',menu:[
+  {n:'打拋豬飯',z:'Cơm heo xào húng quế',d:'附荷包蛋',p:140,k:'rice'},
+  {n:'綠咖哩雞',z:'Cà ri xanh gà',d:'椰奶',p:170,k:'rice'},
+  {n:'月亮蝦餅',z:'Bánh tôm Thái',d:'酥脆',p:200,k:'roll'},
+  {n:'泰式奶茶',z:'Trà sữa Thái',d:'濃郁',p:60,k:'cup'}]},
+ {id:22,name:'麻辣燙',tag:'麻辣燙、冒菜',cat:'noodle',km:0.8,rate:4.2,open:[660,1440],price:[80,180],addr:'板橋區南雅東路 6 號',h:10,k:'noodle',menu:[
+  {n:'麻辣燙(自選)',z:'Mala tang tự chọn',d:'可選辣度',p:150,k:'noodle'},
+  {n:'酸辣粉',z:'Miến chua cay',d:'Q彈粉條',p:100,k:'noodle'},
+  {n:'手工魚丸',z:'Cá viên',d:'加點',p:40,k:'skewer'},
+  {n:'酸梅湯',z:'Nước ô mai',d:'解辣',p:35,k:'cup'}]},
+ {id:23,name:'刈包專賣',tag:'刈包、滷味',cat:'snack',km:0.7,rate:4.5,open:[600,1260],price:[45,120],addr:'板橋區中正路 90 號',h:60,k:'roll',menu:[
+  {n:'經典刈包',z:'Bánh bao kẹp thịt',d:'滷肉、酸菜、花生粉',p:65,k:'roll'},
+  {n:'脆皮雞刈包',z:'Bánh bao gà giòn',d:'酥炸雞排',p:75,k:'roll'},
+  {n:'滷味拼盤',z:'Đồ kho tổng hợp',d:'豆干、海帶',p:90,k:'skewer'},
+  {n:'燒仙草',z:'Sương sáo nóng',d:'暖心',p:50,k:'cup'}]},
+ {id:24,name:'冰品小舖',tag:'剉冰、甜品',cat:'drink',km:1.8,rate:4.3,open:[720,1380],price:[60,130],addr:'板橋區四川路二段 4 號',h:190,k:'cup',menu:[
+  {n:'芒果牛奶冰',z:'Đá bào xoài sữa',d:'一大碗',p:130,k:'cup'},
+  {n:'草莓煉乳冰',z:'Đá bào dâu sữa đặc',d:'新鮮草莓',p:120,k:'cup'},
+  {n:'花生湯圓',z:'Chè trôi nước lạc',d:'熱甜品',p:70,k:'cup'},
+  {n:'愛玉檸檬',z:'Thạch Ngọc Ái chanh',d:'清爽',p:60,k:'cup'}]}
+);
+Object.assign(PAYDEL,{13:{pay:['cash','easy'],del:['fp']},14:{pay:['cash','card','line','apple','easy'],del:['ue','fp']},15:{pay:['cash','jk'],del:[]},16:{pay:['cash','line'],del:['ue']},17:{pay:['cash','card','line','apple','tw'],del:['ue','fp']},18:{pay:['cash','line','easy','jk'],del:['fp']},19:{pay:['cash','card','apple','line','easy'],del:['ue','fp']},20:{pay:['cash'],del:[]},21:{pay:['cash','card','line','tw'],del:['ue']},22:{pay:['cash','line','jk'],del:['fp']},23:{pay:['cash','line','easy'],del:[]},24:{pay:['cash','jk','line'],del:['ue','fp']}});
+PLACES.forEach(function(p){var e=PAYDEL[p.id];p.pay=e.pay;p.del=e.del;});
+function isMob(p){return p.pay.some(function(c){return c==='line'||c==='jk'||c==='apple'||c==='tw';});}
+function passes(p,m){return (state.cat==='all'||p.cat===state.cat)&&(!state.onlyOpen||isOpen(p,m))&&(!state.onlyDel||p.del.length>0)&&(!state.onlyPay||isMob(p));}
+function payDelHTML(p){
+  var d=p.del.length?p.del.map(function(c){return '<span class="tg dl" style="background:'+DELCLR[c]+'">'+DELLBL[c]+'</span>';}).join('')+'<span class="tg">約 '+(15+Math.round(p.km*12))+'–'+(25+Math.round(p.km*12))+' 分鐘</span><span class="tg">外送費 '+money(20+Math.round(p.km*15))+'</span>':'<span class="tg">不提供外送,可內用或自取</span>';
+  var y=p.pay.map(function(c){return '<span class="tg">'+PAYLBL[c]+'</span>';}).join('');
+  return '<h3>外送</h3><div class="tags">'+d+'</div><h3>付款方式</h3><div class="tags">'+y+'</div><p class="fee">外送時間與費用為範例。</p>';
+}
+
+/* ---------- Tiện ích ---------- */
+function nowMin(){var d=new Date();return d.getHours()*60+d.getMinutes();}
+function isOpen(p,m){var o=p.open[0],c=p.open[1];return (m>=o&&m<c)||(m+1440>=o&&m+1440<c);}
+function fmt(min){min=min%1440;var h=Math.floor(min/60),mm=min%60;return (h<10?'0':'')+h+':'+(mm<10?'0':'')+mm;}
+function money(n){return 'NT$'+n;}
+function walk(p){return Math.max(1,Math.round(p.km*13));}
+function byId(id){return PLACES.filter(function(p){return p.id===id;})[0];}
+function pill(p,m){return isOpen(p,m)?'<span class="pill on">營業中 · '+fmt(p.open[1])+' 打烊</span>':'<span class="pill off">已打烊 · '+fmt(p.open[0])+' 開始營業</span>';}
+var reduced=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+function isNightNow(){var m=nowMin();return m>=1080||m<330;}
+var state={cat:'all',onlyOpen:false,onlyDel:false,onlyPay:false,view:'town',night:isNightNow()};
+
+/* ---------- Bản đồ phố nhìn từ trên (hai bên đường) ---------- */
+var NB=4,BS=454,VBW=40+(NB-1)*BS+374+42,VBH=440,SW=118;
+var NSID=180,SSID=270; /* vỉa hè phía bắc / nam */
+function slotX(k){return 40+Math.floor(k/3)*BS+(k%3)*128;}
+function crossX(b){return 403+b*BS;}
+function nearCross(x){return Math.max(0,Math.min(NB-2,Math.round((x-403)/BS)));}
+function shopGeo(i){var side=i%2,slot=(i-side)/2;return {x:slotX(slot),side:side,north:side===0,cx:slotX(slot)+SW/2,wy:side===0?NSID:SSID};}
+function treeSVG(x,y,r,night){
+  return '<circle cx="'+(x+2)+'" cy="'+(y+3)+'" r="'+r+'" fill="rgba(0,0,0,.2)"/><circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+(night?'#24432f':'#5f9a57')+'"/><circle cx="'+(x-r*0.3)+'" cy="'+(y-r*0.3)+'" r="'+(r*0.55)+'" fill="'+(night?'#2d5538':'#7bb86c')+'"/>';
+}
+function groundSVG(night){
+  var pave=night?'#2b2a36':'#e6e1d4', walk=night?'#4a4858':'#d3ccbc', road=night?'#23262f':'#808890', edge=night?'#5f5c70':'#f4efe3', line=night?'#d9bd55':'#f4d35e', lab=night?'#8e8aa6':'#eef0f2';
+  var s='<rect width="'+VBW+'" height="'+VBH+'" fill="'+pave+'"/>';
+  s+='<rect x="0" y="170" width="'+VBW+'" height="20" fill="'+walk+'"/><rect x="0" y="260" width="'+VBW+'" height="20" fill="'+walk+'"/>';
+  s+='<rect x="0" y="190" width="'+VBW+'" height="70" fill="'+road+'"/>';
+  s+='<rect x="0" y="189" width="'+VBW+'" height="2" fill="'+edge+'"/><rect x="0" y="259" width="'+VBW+'" height="2" fill="'+edge+'"/>';
+  function inCross(x){for(var b=0;b<NB-1;b++){if(x>396+b*BS&&x<500+b*BS)return true;}return false;}
+  for(var x=8;x<VBW;x+=40){if(inCross(x)||inCross(x+22))continue;s+='<rect x="'+x+'" y="224" width="22" height="3" fill="'+line+'"/>';}
+  for(var b=0;b<NB-1;b++){
+    var o=b*BS;
+    s+='<rect x="'+(414+o)+'" y="0" width="70" height="'+VBH+'" fill="'+walk+'"/><rect x="'+(420+o)+'" y="0" width="58" height="'+VBH+'" fill="'+road+'"/><rect x="'+(414+o)+'" y="190" width="70" height="70" fill="'+road+'"/>';
+    for(var y=8;y<VBH;y+=34){if(y>170&&y<280)continue;s+='<rect x="'+(448+o)+'" y="'+y+'" width="3" height="18" fill="'+line+'"/>';}
+    for(var z=194;z<258;z+=8){s+='<rect x="'+(394+o)+'" y="'+z+'" width="16" height="4" fill="#fff" opacity=".85"/><rect x="'+(490+o)+'" y="'+z+'" width="16" height="4" fill="#fff" opacity=".85"/>';}
+    var nm=['中 山 路','民 權 路','四 川 路'][b];
+    [100,372].forEach(function(yy){s+='<g transform="translate('+(452+o)+','+yy+') rotate(90)"><text x="-20" y="4" font-size="10" font-weight="700" fill="'+lab+'" letter-spacing="3" opacity=".9">'+nm+'</text></g>';});
+    [[392,20],[506,20],[392,420],[506,420]].forEach(function(tr){s+=treeSVG(tr[0]+o,tr[1],9,night);});
+  }
+  [150,580,1040,1500].forEach(function(lx){s+='<text x="'+lx+'" y="246" font-size="11" font-weight="700" fill="'+lab+'" letter-spacing="4" opacity=".9">文 化 路</text>';});
+  [[14,100],[14,360],[VBW-14,100],[VBW-14,360]].forEach(function(tr){s+=treeSVG(tr[0],tr[1],9,night);});
+  for(var k=0;k<12;k++){if(k%3===2)continue;var gx=slotX(k)+SW+5;s+=treeSVG(gx,k%2?186:264,5.5,night);}
+  return s;
+}
+function lampsSVG(night){
+  var s='';
+  for(var x=90,k=0;x<VBW;x+=190,k++){
+    var y=k%2?186:264;
+    if(night)s+='<circle cx="'+x+'" cy="'+y+'" r="26" fill="#ffd98a" opacity=".2"/>';
+    s+='<circle cx="'+x+'" cy="'+y+'" r="3.5" fill="'+(night?'#ffe9a8':'#8a8f93')+'"'+(night?' filter="url(#glow)"':'')+'/>';
+  }
+  return s;
+}
+function scooterArt(col,night){
+  return '<g><ellipse cx="14" cy="9" rx="15" ry="3" fill="rgba(0,0,0,.2)"/><circle cx="5" cy="7" r="3.6" fill="#2b2f33"/><circle cx="24" cy="7" r="3.6" fill="#2b2f33"/>'+
+   '<path d="M5 6 L10 -2 L22 -2 L24 6 Z" fill="#3b4147"/><rect x="-4" y="-9" width="13" height="11" rx="2" fill="'+col+'"/><circle cx="17" cy="-7" r="3.4" fill="#f3c9a0"/><path d="M13.6 -7a3.4 3.4 0 0 1 6.8 0z" fill="'+col+'"/></g>';
+}
+/* ---------- Một cửa tiệm ---------- */
+function shopSVG(p,i,night,m){
+  var open=isOpen(p,m),hue=p.h,g=shopGeo(i),x=g.x,N=g.north,W=SW;
+  var roof=night?'hsl('+hue+' 22% 30%)':'hsl('+hue+' 38% 76%)', wall=night?'hsl('+hue+' 20% 38%)':'hsl('+hue+' 34% 88%)';
+  var edge=night?'rgba(0,0,0,.4)':'rgba(255,255,255,.75)';
+  var by=N?40:280, ry=N?40:324, fy=N?126:280, wy=N?132:292, sy=N?106:328, ay=N?164:272;
+  var s='<g class="shop" data-id="'+p.id+'" role="button" tabindex="0" aria-label="'+p.name+'">';
+  s+='<rect x="'+(x+4)+'" y="'+(by+5)+'" width="'+W+'" height="130" rx="4" fill="rgba(0,0,0,.2)"/>';
+  s+='<rect x="'+x+'" y="'+by+'" width="'+W+'" height="130" rx="4" fill="'+roof+'" stroke="rgba(0,0,0,.2)"/>';
+  /* mái: máy lạnh, tháp nước */
+  var ac=night?'#6f787c':'#c9d1d3';
+  s+='<rect x="'+(x+10)+'" y="'+(ry+(N?10:56))+'" width="22" height="16" rx="2" fill="'+ac+'" stroke="rgba(0,0,0,.2)"/><circle cx="'+(x+21)+'" cy="'+(ry+(N?18:64))+'" r="5" fill="rgba(0,0,0,.18)"/>';
+  if(i%3===0)s+='<circle cx="'+(x+W-24)+'" cy="'+(ry+(N?28:42))+'" r="11" fill="'+(night?'#7d878b':'#d9e0e2')+'" stroke="rgba(0,0,0,.22)"/>';
+  else s+='<rect x="'+(x+W-36)+'" y="'+(ry+(N?10:56))+'" width="26" height="14" rx="2" fill="'+ac+'" stroke="rgba(0,0,0,.2)"/>';
+  /* mặt tiền */
+  s+='<rect x="'+x+'" y="'+fy+'" width="'+W+'" height="44" fill="'+wall+'" stroke="rgba(0,0,0,.18)"/>';
+  if(open){
+    s+='<rect x="'+(x+6)+'" y="'+wy+'" width="'+(W-12)+'" height="28" rx="2" fill="'+(night?'#ffcf7a':'hsl(200 35% 85%)')+'"/>';
+    s+='<svg x="'+(x+7)+'" y="'+(wy+1)+'" width="'+(W-14)+'" height="26" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice">'+artInner(p.k,p.h)+'</svg>';
+    if(night)s+='<rect x="'+(x+2)+'" y="'+(N?174:260)+'" width="'+(W-4)+'" height="16" fill="#ffd88a" opacity=".2"/>';
+  }else{
+    s+='<rect x="'+(x+6)+'" y="'+wy+'" width="'+(W-12)+'" height="28" rx="2" fill="'+(night?'#5d666a':'#a3acb0')+'"/>';
+    for(var t=0;t<8;t++)s+='<rect x="'+(x+6)+'" y="'+(wy+t*3.5)+'" width="'+(W-12)+'" height="1" fill="rgba(0,0,0,.25)"/>';
+  }
+  /* mái hiên sọc */
+  var awA='hsl('+hue+' 70% '+(night?(open?52:26):46)+'%)', awB=night?(open?'#efe7d3':'#666a70'):'#ffffff';
+  for(var a=0;a<8;a++)s+='<rect x="'+(x+a*W/8).toFixed(1)+'" y="'+ay+'" width="'+(W/8+0.3).toFixed(1)+'" height="14" fill="'+(a%2?awB:awA)+'"/>';
+  s+='<rect x="'+x+'" y="'+(N?ay+13:ay)+'" width="'+W+'" height="1.5" fill="rgba(0,0,0,.2)"/>';
+  /* bảng hiệu */
+  var sFill=night?(open?'hsl('+hue+' 85% 48%)':'hsl('+hue+' 28% 24%)'):'hsl('+hue+' 70% 40%)', sTxt=(night&&!open)?'#7d8084':'#fff7d6';
+  var fs=p.name.length>5?11:13;
+  s+='<g'+((night&&open)?' filter="url(#glow)"':'')+'><rect x="'+(x+8)+'" y="'+sy+'" width="'+(W-16)+'" height="18" rx="3" fill="'+sFill+'" stroke="rgba(0,0,0,.25)"/><text x="'+(x+W/2)+'" y="'+(sy+13)+'" text-anchor="middle" font-size="'+fs+'" font-weight="800" fill="'+sTxt+'">'+p.name+'</text></g>';
+  /* xe giao hàng đậu trước tiệm */
+  if(p.del.length){
+    var col=DELCLR[p.del[0]];
+    s+='<g transform="translate('+(x+W-40)+','+(N?SSIDY(1):SSIDY(2))+')">'+scooterArt(col,night)+'</g>';
+  }
+  return s+'</g>';
+}
+function SSIDY(k){return k===1?190:262;}
+/* ---------- Xe chạy trên đường ---------- */
+function trafficSVG(night){
+  var rider='<g transform="translate(0,238)"><g id="rider">'+scooterArt('#0a8f4e',night)+'</g></g>';
+  var car='<g transform="translate(0,196)"><g id="car"><g transform="scale(-1,1) translate(-40,0)"><rect x="0" y="0" width="40" height="18" rx="6" fill="'+(night?'#7a4a52':'#d9534f')+'"/><rect x="10" y="3" width="18" height="12" rx="3" fill="'+(night?'#2a3340':'#cfe6f2')+'"/>'+(night?'<circle cx="2" cy="4" r="3" fill="#ffe9a8" filter="url(#glow)"/><circle cx="2" cy="14" r="3" fill="#ffe9a8" filter="url(#glow)"/>':'')+'</g></g></g>';
+  return car+rider;
+}
+function heroSVG(){
+  return '<g id="hero"><ellipse cx="0" cy="0" rx="8" ry="3" fill="rgba(0,0,0,.3)"/><g id="hero-flip"><g id="hero-bob">'+
+   '<rect class="legL" x="-5" y="-9" width="4" height="9" rx="2" fill="#2d3b55"/><rect class="legR" x="1" y="-9" width="4" height="9" rx="2" fill="#2d3b55"/>'+
+   '<rect x="-12" y="-23" width="7" height="12" rx="3" fill="#2f6f73"/>'+
+   '<rect x="-8" y="-24" width="16" height="17" rx="6" fill="#e8553f"/>'+
+   '<circle cx="0" cy="-31" r="9" fill="#f3c9a0"/>'+
+   '<path d="M-9.5 -32a9.5 9.5 0 0 1 19 0c-4-4.5-14-4.5-19 0z" fill="#2a2220"/>'+
+   '<circle cx="-3" cy="-30" r="1.2" fill="#2a2220"/><circle cx="3.6" cy="-30" r="1.2" fill="#2a2220"/>'+
+   '<path d="M-2 -26q2.5 2 5 0" stroke="#a5503c" stroke-width="1.2" fill="none" stroke-linecap="round"/>'+
+   '</g></g><g id="bubble"></g></g>';
+}
+/* ---------- Cảnh ---------- */
+var hero={x:60,y:NSID+2,dir:1,bubble:'今晚吃什麼?'};
+var walkId=0,walking=false;
+function sceneEls(){return {sc:document.getElementById('scroller'),svg:document.getElementById('town')};}
+function setBubble(txt){
+  hero.bubble=txt;
+  var b=document.getElementById('bubble');if(!b)return;
+  var w=txt.length*11+18;
+  b.innerHTML='<rect x="'+(-w/2)+'" y="-72" width="'+w+'" height="21" rx="9" fill="#fff" stroke="rgba(0,0,0,.18)"/><path d="M-4 -51.5l4 6 4-6z" fill="#fff"/><text x="0" y="-57.5" text-anchor="middle" font-size="11" font-weight="700" fill="#16201d">'+txt+'</text>';
+}
+function placeHero(){
+  var h=document.getElementById('hero');if(!h)return;
+  h.setAttribute('transform','translate('+hero.x.toFixed(1)+','+hero.y.toFixed(1)+')');
+  document.getElementById('hero-flip').setAttribute('transform','scale('+(0.8*hero.dir)+',0.8)');
+}
+function follow(){
+  var e=sceneEls();if(!e.svg)return;
+  var k=e.svg.getBoundingClientRect().width/VBW;
+  var t=hero.x*k-e.sc.clientWidth/2;
+  e.sc.scrollLeft=Math.max(0,Math.min(t,e.sc.scrollWidth-e.sc.clientWidth));
+}
+function walkTo(tx,ty,done){
+  cancelAnimationFrame(walkId);
+  var pts=[];
+  if(Math.abs(ty-hero.y)>30){var cb=crossX(nearCross(hero.x));pts.push([cb,hero.y],[cb,ty]);}
+  pts.push([tx,ty]);
+  var bob=document.getElementById('hero-bob');
+  if(reduced){hero.x=tx;hero.y=ty;placeHero();follow();walking=false;done();return;}
+  walking=true;if(bob)bob.classList.add('walk');
+  var last=performance.now(),v=260;
+  function finish(){walking=false;var b2=document.getElementById('hero-bob');if(b2)b2.classList.remove('walk');done();}
+  function step(t){
+    var dt=Math.min(0.05,(t-last)/1000);last=t;
+    var left=v*dt;
+    while(pts.length&&left>0){
+      var q=pts[0],dx=q[0]-hero.x,dy=q[1]-hero.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(Math.abs(dx)>1)hero.dir=dx>0?1:-1;
+      if(d<=left){hero.x=q[0];hero.y=q[1];left-=d;pts.shift();}
+      else{hero.x+=dx/d*left;hero.y+=dy/d*left;left=0;}
+    }
+    placeHero();follow();
+    if(!pts.length){finish();return;}
+    walkId=requestAnimationFrame(step);
+  }
+  walkId=requestAnimationFrame(step);
+}
+function renderScene(){
+  var m=nowMin(),night=state.night,e=sceneEls();
+  document.getElementById('scene').classList.toggle('night',night);
+  var s='<svg id="town" viewBox="0 0 '+VBW+' '+VBH+'" role="group" aria-label="板橋區街道地圖">'+
+    '<defs><filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+  s+=groundSVG(night)+trafficSVG(night);
+  PLACES.forEach(function(p,i){s+=shopSVG(p,i,night,m);});
+  s+=lampsSVG(night)+heroSVG()+'</svg>';
+  var keep=e.sc.scrollLeft;
+  e.sc.innerHTML=s;
+  e.sc.scrollLeft=keep;
+  placeHero();setBubble(hero.bubble);applyDim();
+}
+function applyDim(){
+  var m=nowMin();
+  var shops=document.querySelectorAll('.shop');
+  for(var i=0;i<shops.length;i++){
+    var p=byId(Number(shops[i].getAttribute('data-id')));
+    var ok=passes(p,m);
+    shops[i].classList.toggle('dim',!ok);
+  }
+}
+function updateIcon(){
+  var ic=document.getElementById('mode-ico');
+  ic.innerHTML=state.night?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>':'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>';
+}
+
+/* ---------- Danh sách ---------- */
+function renderChips(){
+  var box=document.getElementById('chips');
+  var html='<button class="chip" type="button" data-open aria-pressed="'+state.onlyOpen+'"><span class="dot"></span>營業中</button>'+
+    '<button class="chip" type="button" data-del aria-pressed="'+state.onlyDel+'">可外送</button><button class="chip" type="button" data-pay aria-pressed="'+state.onlyPay+'">行動支付</button>';
+  CATS.forEach(function(c){html+='<button class="chip" type="button" data-cat="'+c[0]+'" aria-pressed="'+(state.cat===c[0])+'">'+c[1]+'</button>';});
+  box.innerHTML=html;
+}
+function updateLead(){
+  var m=nowMin();
+  var openAll=PLACES.filter(function(p){return isOpen(p,m);}).length;
+  document.getElementById('lead').textContent='現在 '+fmt(m)+',附近有 '+openAll+' 家營業中。';
+}
+function renderList(){
+  var m=nowMin();
+  var items=PLACES.filter(function(p){return passes(p,m);}).sort(function(a,b){return a.km-b.km;});
+  document.getElementById('count').textContent=items.length+' 家店,由近到遠';
+  var list=document.getElementById('list');
+  if(!items.length){list.innerHTML='<div class="empty">沒有符合的店家,試試取消篩選。</div>';return;}
+  list.innerHTML=items.map(function(p){
+    return '<button class="card" type="button" data-id="'+p.id+'"><div class="thumb">'+art(p.k,p.h)+'</div><div><h3>'+p.name+'</h3><div class="tag">'+p.tag+'</div><div class="row"><span><b>★ '+p.rate+'</b></span><span>'+p.km+' 公里</span><span>'+money(p.price[0])+'–'+p.price[1]+'</span></div><div style="margin-top:6px">'+pill(p,m)+(p.del.length?' <span class="pill dlv">可外送</span>':'')+(isMob(p)?' <span class="pill dlv">行動支付</span>':'')+'</div></div></button>';
+  }).join('');
+}
+
+/* ---------- Thực đơn (sheet) ---------- */
+var lastFocus=null;
+function openSheet(id,banner){
+  var p=byId(id),m=nowMin(),sheet=document.getElementById('sheet'),scrim=document.getElementById('scrim');
+  lastFocus=document.activeElement;
+  var menu=p.menu.map(function(d,ix){
+    return '<div class="dish"><div class="dthumb">'+art(d.k,p.h)+'</div><div><div class="n">'+d.n+'</div><span class="z" lang="vi">'+d.z+'</span><div class="d">'+d.d+'</div></div><div class="rt"><div class="p">'+money(d.p)+'</div>'+ctl(p.id,ix)+'</div></div>';
+  }).join('');
+  sheetMode='shop';
+  sheet.innerHTML='<div class="hero">'+art(p.k,p.h)+'<button class="x" type="button" data-close aria-label="關閉"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>'+
+   '<div class="sbody">'+(banner?'<span class="ribbon">'+banner+'</span>':'')+
+   '<h2 id="sheet-title">'+p.name+'</h2><p class="sub">'+p.tag+' · '+p.addr+'</p>'+
+   '<div class="meta"><span><b>★ '+p.rate+'</b></span><span>'+p.km+' 公里,步行約 '+walk(p)+' 分鐘</span><span>'+money(p.price[0])+'–'+p.price[1]+'</span></div>'+
+   pill(p,m)+'<p class="hours">營業時間:'+fmt(p.open[0])+' – '+fmt(p.open[1])+'</p>'+
+   '<a class="btn go" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>導航</a>'+
+   payDelHTML(p)+'<h3>菜單</h3>'+menu+'</div>';
+  var area='';
+  try{area=document.getElementById('area').value.trim();}catch(e){}
+  var q=p.name+' '+(area||'板橋區');
+  sheet.querySelector('.go').href='https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+encodeURIComponent(q);
+  sheet.scrollTop=0;
+  scrim.hidden=false;sheet.hidden=false;
+  document.body.classList.add('lock');
+  requestAnimationFrame(function(){scrim.classList.add('in');sheet.classList.add('in');});
+  sheet.querySelector('.x').focus();
+}
+function closeSheet(){
+  var sheet=document.getElementById('sheet'),scrim=document.getElementById('scrim');
+  if(sheet.hidden)return;
+  sheet.classList.remove('in');scrim.classList.remove('in');
+  document.body.classList.remove('lock');
+  setTimeout(function(){sheet.hidden=true;scrim.hidden=true;},220);
+  setBubble('還想看別家嗎?');
+  if(lastFocus&&lastFocus.focus)lastFocus.focus();
+}
+function goShop(id,banner){
+  if(state.view==='list'){openSheet(id,banner);return;}
+  var i=PLACES.indexOf(byId(id)),g=shopGeo(i);
+  setBubble('走過去…');
+  walkTo(g.cx,g.wy+2,function(){
+    setBubble('到了!');
+    setTimeout(function(){openSheet(id,banner);},reduced?0:250);
+  });
+}
+function setView(v){
+  state.view=v;
+  document.getElementById('townview').hidden=(v!=='town');
+  document.getElementById('listview').hidden=(v!=='list');
+  var bs=document.querySelectorAll('.seg button');
+  for(var i=0;i<bs.length;i++)bs[i].setAttribute('aria-pressed',String(bs[i].getAttribute('data-view')===v));
+  if(v==='list')renderList();else{follow();}
+}
+
+/* ---------- Sự kiện ---------- */
+document.getElementById('chips').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-open'))state.onlyOpen=!state.onlyOpen;
+  else if(b.hasAttribute('data-del'))state.onlyDel=!state.onlyDel;
+  else if(b.hasAttribute('data-pay'))state.onlyPay=!state.onlyPay;
+  else state.cat=b.getAttribute('data-cat');
+  renderChips();applyDim();if(state.view==='list')renderList();
+});
+document.getElementById('list').addEventListener('click',function(e){
+  var c=e.target.closest('.card');if(c)goShop(Number(c.getAttribute('data-id')));
+});
+document.getElementById('scroller').addEventListener('click',function(e){
+  var c=e.target.closest('.shop');if(c)goShop(Number(c.getAttribute('data-id')));
+});
+document.getElementById('scroller').addEventListener('keydown',function(e){
+  if(e.key!=='Enter'&&e.key!==' ')return;
+  var c=e.target.closest('.shop');if(c){e.preventDefault();goShop(Number(c.getAttribute('data-id')));}
+});
+document.getElementById('pick').addEventListener('click',function(){
+  var m=nowMin();
+  var pool=PLACES.filter(function(p){return isOpen(p,m);});
+  if(!pool.length)pool=PLACES;
+  var p=pool[Math.floor(Math.random()*pool.length)];
+  goShop(p.id,'今晚就吃這家!');
+});
+document.querySelector('.seg').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(b)setView(b.getAttribute('data-view'));
+});
+document.getElementById('mode').addEventListener('click',function(){
+  state.night=!state.night;updateIcon();renderScene();
+});
+document.getElementById('sheet').addEventListener('click',function(e){if(e.target.closest('[data-close]'))closeSheet();});
+document.getElementById('scrim').addEventListener('click',closeSheet);
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet();});
+var areaEl=document.getElementById('area');
+areaEl.value='板橋區';
+try{var saved=localStorage.getItem('tnag-area-v2');if(saved)areaEl.value=saved;}catch(e){}
+areaEl.addEventListener('input',function(){try{localStorage.setItem('tnag-area-v2',areaEl.value);}catch(e){}});
+
+
+/* ---------- Giỏ hàng & thanh toán ---------- */
+var cart={},cfg={},sheetMode='shop',addrVal='',noteVal='';
+try{var cs=localStorage.getItem('tnag-cart-v1');if(cs)cart=JSON.parse(cs)||{};}catch(e){cart={};}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function saveCart(){try{localStorage.setItem('tnag-cart-v1',JSON.stringify(cart));}catch(e){}}
+function ck(pid,i){return pid+'_'+i;}
+function qtyOf(pid,i){return cart[ck(pid,i)]||0;}
+function setQty(pid,i,n){var k=ck(pid,i);if(n<=0)delete cart[k];else cart[k]=Math.min(n,20);saveCart();updateBar();}
+function cartGroups(){
+  var g={},order=[];
+  Object.keys(cart).forEach(function(k){
+    var a=k.split('_'),pid=+a[0],i=+a[1],p=byId(pid);
+    if(!p||!p.menu[i])return;
+    if(!g[pid]){g[pid]={p:p,items:[]};order.push(pid);}
+    g[pid].items.push({i:i,d:p.menu[i],q:cart[k]});
+  });
+  return order.map(function(id){return g[id];});
+}
+function delFee(p){return 20+Math.round(p.km*15);}
+function payOpts(p,mode){return mode==='pickup'?p.pay:['app'].concat(p.pay.filter(function(x){return x!=='cash';}));}
+function cfgOf(p){
+  var c=cfg[p.id];
+  if(!c||(c.mode!=='pickup'&&p.del.indexOf(c.mode)<0))c=cfg[p.id]={mode:'pickup',pay:p.pay[0]};
+  var o=payOpts(p,c.mode);if(o.indexOf(c.pay)<0)c.pay=o[0];
+  return c;
+}
+function subOf(gr){return gr.items.reduce(function(s,x){return s+x.d.p*x.q;},0);}
+function ctl(pid,i){
+  var p=byId(pid),q=qtyOf(pid,i),k=ck(pid,i);
+  if(q>0)return '<div class="ctl" data-c="'+k+'"><span class="step"><button type="button" data-sub aria-label="減少">−</button><b>'+q+'</b><button type="button" data-add aria-label="增加">+</button></span></div>';
+  var open=isOpen(p,nowMin());
+  return '<div class="ctl" data-c="'+k+'"><button class="add" type="button" data-add'+(open?'':' disabled')+'>'+(open?'加入':'已打烊')+'</button></div>';
+}
+function updateBar(){
+  var n=0,tot=0;
+  Object.keys(cart).forEach(function(k){var a=k.split('_'),p=byId(+a[0]);if(!p||!p.menu[+a[1]])return;n+=cart[k];tot+=cart[k]*p.menu[+a[1]].p;});
+  var b=document.getElementById('cartbar');
+  b.hidden=n===0;
+  document.body.classList.toggle('hascart',n>0);
+  b.innerHTML='<span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6.2"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>購物車 · '+n+' 項</span><span>'+money(tot)+'</span>';
+}
+function presentSheet(focusSel){
+  var sheet=document.getElementById('sheet'),scrim=document.getElementById('scrim');
+  if(sheet.hidden){
+    lastFocus=document.activeElement;
+    scrim.hidden=false;sheet.hidden=false;
+    document.body.classList.add('lock');
+    requestAnimationFrame(function(){scrim.classList.add('in');sheet.classList.add('in');});
+  }
+  sheet.scrollTop=0;
+  var f=sheet.querySelector(focusSel||'.x');if(f)f.focus();
+}
+var XBTN='<button class="x" type="button" data-close aria-label="關閉"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>';
+var MODELBL={pickup:'自取',ue:'外送 · Uber Eats',fp:'外送 · foodpanda'};
+function openCart(){sheetMode='cart';renderCart();presentSheet('.x');}
+function renderCart(){
+  var sheet=document.getElementById('sheet'),keep=sheet.scrollTop,gs=cartGroups(),m=nowMin();
+  if(!gs.length){
+    sheet.innerHTML=XBTN+'<div class="sbody cartbody"><h2 id="sheet-title">購物車</h2><div class="empty" style="margin-top:14px">購物車是空的。<br>點街上的店家,選想吃的菜加進來。</div><button class="btn" type="button" data-close>回到街上</button></div>';
+    return;
+  }
+  var sub=0,fee=0,anyDel=false,anyClosed=false,nOpen=0;
+  var html=gs.map(function(gr){
+    var p=gr.p,c=cfgOf(p),open=isOpen(p,m),s=subOf(gr),f=c.mode==='pickup'?0:delFee(p);
+    if(open){sub+=s;fee+=f;nOpen++;if(c.mode!=='pickup')anyDel=true;}else anyClosed=true;
+    var rows=gr.items.map(function(x){return '<div class="crow"><div><div class="n">'+x.d.n+'</div><span class="z" lang="vi">'+x.d.z+'</span></div><div class="rt"><div class="p">'+money(x.d.p*x.q)+'</div>'+ctl(p.id,x.i)+'</div></div>';}).join('');
+    var modes=['pickup'].concat(p.del).map(function(md){return '<button class="op" type="button" data-mode="'+p.id+'|'+md+'" aria-pressed="'+(c.mode===md)+'">'+MODELBL[md]+'</button>';}).join('');
+    var pays=payOpts(p,c.mode).map(function(pc){return '<button class="op" type="button" data-pay="'+p.id+'|'+pc+'" aria-pressed="'+(c.pay===pc)+'">'+PAYLBL[pc]+'</button>';}).join('');
+    return '<section class="cg"><h4>'+p.name+(open?'':' <span class="pill off">已打烊</span> <button type="button" class="ghost" style="margin:0 0 0 auto;padding:4px 12px;width:auto" data-rmshop="'+p.id+'">移除此店</button>')+'</h4>'+(open?'':'<div class="warn" style="margin:0 0 8px">這家店現在沒營業,不會一起結帳。</div>')+rows+
+      '<div class="lbl">取餐方式</div><div class="opts">'+modes+'</div>'+
+      '<div class="lbl">付款方式</div><div class="opts">'+pays+'</div>'+
+      '<div class="sumrow" style="margin-top:12px"><span>小計</span><b>'+money(s)+'</b></div>'+
+      (f?'<div class="sumrow"><span>外送費</span><b>'+money(f)+'</b></div>':'')+'</section>';
+  }).join('');
+  var field='';
+  if(anyDel)field='<div class="lbl">外送地址</div><input class="cin" id="addr" type="text" placeholder="例如:板橋區文化路一段 100 號 3 樓" value="'+esc(addrVal)+'" autocomplete="off">';
+  var warn=anyClosed?(nOpen?'<div class="warn">已打烊的店家不會結帳,結帳後會留在購物車,也可以先按「移除此店」。</div>':'<div class="warn">購物車裡的店家現在都沒營業,請移除後再選營業中的店。</div>'):'';
+  var noAddr=anyDel&&!addrVal.trim();
+  sheet.innerHTML=XBTN+'<div class="sbody cartbody"><h2 id="sheet-title">購物車</h2><p class="sub">可以同時向不同店家點餐,每家店分開出餐與付款。</p>'+html+field+
+    '<div class="lbl">給店家的備註(選填)</div><input class="cin" id="note" type="text" placeholder="例如:不要香菜、少冰" value="'+esc(noteVal)+'" autocomplete="off">'+
+    '<div style="margin-top:16px"><div class="sumrow"><span>餐點</span><b>'+money(sub)+'</b></div><div class="sumrow"><span>外送費</span><b>'+money(fee)+'</b></div><div class="sumrow big"><span>總計</span><b>'+money(sub+fee)+'</b></div></div>'+warn+
+    '<button class="btn" type="button" data-checkout data-label="結帳 · '+money(sub+fee)+'"'+((!nOpen||noAddr)?' disabled':'')+'>'+(!nOpen?'沒有營業中的店家':(noAddr?'請先填外送地址':'結帳 · '+money(sub+fee)))+'</button>'+
+    '<button class="ghost" type="button" data-clear>清空購物車</button>'+
+    '<p class="fee">這是示範:不會真的下單,也不會扣款。</p></div>';
+  sheet.scrollTop=keep;
+}
+function placeOrder(){
+  var m=nowMin(),gs=cartGroups().filter(function(g){return isOpen(g.p,m);}),ords=[];
+  if(!gs.length)return;
+  gs.forEach(function(gr){
+    var p=gr.p,c=cfgOf(p);
+    ords.push({p:p,items:gr.items,mode:c.mode,pay:c.pay,sub:subOf(gr),fee:c.mode==='pickup'?0:delFee(p),no:'#'+(100+Math.floor(Math.random()*900))});
+  });
+  gs.forEach(function(gr){gr.items.forEach(function(x){delete cart[ck(gr.p.id,x.i)];});});saveCart();updateBar();
+  sheetMode='done';
+  var sheet=document.getElementById('sheet');
+  var cards=ords.map(function(o){
+    var eta=o.mode==='pickup'?'約 10–20 分鐘後到店取餐':'約 '+(15+Math.round(o.p.km*12))+'–'+(25+Math.round(o.p.km*12))+' 分鐘送達';
+    var lines=o.items.map(function(x){return '<div class="sumrow"><span>'+x.d.n+' × '+x.q+'</span><span>'+money(x.d.p*x.q)+'</span></div>';}).join('');
+    return '<div class="ord"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>'+o.p.name+'</b><span class="no">'+o.no+'</span></div><p class="sub" style="margin:2px 0 8px">'+MODELBL[o.mode]+' · '+PAYLBL[o.pay]+'<br>'+eta+'</p>'+lines+(o.fee?'<div class="sumrow"><span>外送費</span><span>'+money(o.fee)+'</span></div>':'')+'<div class="sumrow big"><span>合計</span><b>'+money(o.sub+o.fee)+'</b></div></div>';
+  }).join('');
+  var any=ords.some(function(o){return o.mode!=='pickup';});
+  var total=ords.reduce(function(s,o){return s+o.sub+o.fee;},0);
+  sheet.innerHTML=XBTN+'<div class="sbody cartbody"><div class="ok"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 id="sheet-title">訂單已送出</h2><p class="sub">共 '+ords.length+' 家店,總計 '+money(total)+(any?'。送到:'+esc(addrVal||'板橋區'):'')+'</p>'+cards+'<button class="btn" type="button" data-close>回到街上</button><p class="fee">這是示範訂單,沒有真的下單或扣款。</p></div>';
+  sheet.scrollTop=0;
+  var f=sheet.querySelector('.btn');if(f)f.focus();
+}
+document.getElementById('cartbar').addEventListener('click',openCart);
+document.getElementById('sheet').addEventListener('click',function(e){
+  var b=e.target.closest('[data-add],[data-sub]');
+  if(b){
+    var c=b.closest('[data-c]'),a=c.getAttribute('data-c').split('_'),pid=+a[0],i=+a[1],q=qtyOf(pid,i);
+    setQty(pid,i,b.hasAttribute('data-add')?q+1:q-1);
+    if(sheetMode==='cart'){renderCart();}
+    else{
+      var k=ck(pid,i);c.outerHTML=ctl(pid,i);
+      var nf=document.querySelector('[data-c="'+k+'"] button');if(nf)nf.focus();
+    }
+    return;
+  }
+  var md=e.target.closest('[data-mode]');
+  if(md){var a2=md.getAttribute('data-mode').split('|');cfg[+a2[0]]={mode:a2[1],pay:(cfg[+a2[0]]||{}).pay};renderCart();return;}
+  var py=e.target.closest('[data-pay]');
+  if(py){var a3=py.getAttribute('data-pay').split('|');cfg[+a3[0]].pay=a3[1];renderCart();return;}
+  if(e.target.closest('[data-checkout]')){placeOrder();return;}
+  var rs=e.target.closest('[data-rmshop]');if(rs){var pid2=rs.getAttribute('data-rmshop');Object.keys(cart).forEach(function(k){if(k.split('_')[0]===pid2)delete cart[k];});saveCart();updateBar();renderCart();return;}
+  if(e.target.closest('[data-clear]')){cart={};saveCart();updateBar();renderCart();return;}
+});
+document.getElementById('sheet').addEventListener('input',function(e){
+  if(e.target.id==='addr'){addrVal=e.target.value;var bt=document.querySelector('[data-checkout]');if(bt){bt.disabled=!addrVal.trim();bt.textContent=addrVal.trim()?bt.getAttribute('data-label'):'請先填外送地址';}}
+  if(e.target.id==='note')noteVal=e.target.value;
+});
+updateBar();
+updateLead();updateIcon();renderChips();renderScene();
+setInterval(function(){updateLead();if(!walking)renderScene();if(state.view==='list')renderList();},60000);
+</script>
